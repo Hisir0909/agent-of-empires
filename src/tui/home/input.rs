@@ -9,7 +9,7 @@ use crate::session::{flatten_tree, Item, Status};
 use crate::tui::app::Action;
 use crate::tui::dialogs::{
     ConfirmDialog, DeleteDialogConfig, DialogResult, GroupDeleteOptionsDialog, InfoDialog,
-    NewSessionDialog, RenameDialog, UnifiedDeleteDialog,
+    MoveToGroupDialog, NewSessionDialog, RenameDialog, UnifiedDeleteDialog,
 };
 
 impl HomeView {
@@ -169,6 +169,22 @@ impl HomeView {
             return None;
         }
 
+        if let Some(dialog) = &mut self.move_group_dialog {
+            match dialog.handle_key(key) {
+                DialogResult::Continue => {}
+                DialogResult::Cancel => {
+                    self.move_group_dialog = None;
+                }
+                DialogResult::Submit(data) => {
+                    self.move_group_dialog = None;
+                    if let Err(e) = self.move_to_group(&data.new_group) {
+                        tracing::error!("Failed to move session to group: {}", e);
+                    }
+                }
+            }
+            return None;
+        }
+
         // Search mode
         if self.search_active {
             match key.code {
@@ -285,6 +301,29 @@ impl HomeView {
                             return None;
                         }
                         self.rename_dialog = Some(RenameDialog::new(&inst.title));
+                    }
+                }
+            }
+            KeyCode::Char('m') => {
+                if self.view_mode == ViewMode::Terminal {
+                    return None;
+                }
+                if let Some(id) = &self.selected_session {
+                    if let Some(inst) = self.instance_map.get(id) {
+                        if inst.status == Status::Deleting {
+                            return None;
+                        }
+                        let existing_groups: Vec<String> = self
+                            .group_tree
+                            .get_all_groups()
+                            .into_iter()
+                            .map(|g| g.path)
+                            .collect();
+                        self.move_group_dialog = Some(MoveToGroupDialog::new(
+                            &inst.title,
+                            &inst.group_path,
+                            existing_groups,
+                        ));
                     }
                 }
             }

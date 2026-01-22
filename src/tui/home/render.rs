@@ -75,6 +75,10 @@ impl HomeView {
             dialog.render(frame, area, theme);
         }
 
+        if let Some(dialog) = &self.move_group_dialog {
+            dialog.render(frame, area, theme);
+        }
+
         if let Some(dialog) = &self.welcome_dialog {
             dialog.render(frame, area, theme);
         }

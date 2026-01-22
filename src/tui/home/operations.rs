@@ -179,4 +179,30 @@ impl HomeView {
         }
         Ok(())
     }
+
+    pub(super) fn move_to_group(&mut self, new_group: &str) -> anyhow::Result<()> {
+        if let Some(id) = &self.selected_session {
+            let id = id.clone();
+
+            if let Some(inst) = self.instances.iter_mut().find(|i| i.id == id) {
+                inst.group_path = new_group.to_string();
+            }
+
+            if let Some(inst) = self.instance_map.get_mut(&id) {
+                inst.group_path = new_group.to_string();
+            }
+
+            self.group_tree = GroupTree::new_with_groups(&self.instances, &self.groups);
+            if !new_group.is_empty() {
+                self.group_tree.create_group(new_group);
+            }
+            self.groups = self.group_tree.get_all_groups();
+            self.storage
+                .save_with_groups(&self.instances, &self.group_tree)?;
+
+            self.flat_items = flatten_tree(&self.group_tree, &self.instances);
+            self.reload()?;
+        }
+        Ok(())
+    }
 }
