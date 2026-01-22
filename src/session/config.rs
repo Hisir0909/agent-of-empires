@@ -32,6 +32,9 @@ pub struct Config {
 
     #[serde(default)]
     pub app_state: AppStateConfig,
+
+    #[serde(default)]
+    pub session: SessionConfig,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -163,6 +166,19 @@ impl Default for SandboxConfig {
 
 fn default_sandbox_image() -> String {
     crate::docker::default_sandbox_image().to_string()
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionConfig {
+    #[serde(default)]
+    pub default_tool: Option<String>,
+}
+
+pub fn get_default_tool() -> Option<String> {
+    load_config()
+        .ok()
+        .flatten()
+        .and_then(|c| c.session.default_tool)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

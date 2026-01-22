@@ -11,7 +11,7 @@ use tui_input::Input;
 
 use super::DialogResult;
 use crate::docker;
-use crate::session::civilizations;
+use crate::session::{civilizations, get_default_tool};
 use crate::tmux::AvailableTools;
 
 pub(super) struct FieldHelp {
@@ -110,11 +110,15 @@ impl NewSessionDialog {
         let available_tools = tools.available_list();
         let docker_available = docker::is_docker_available();
 
+        let tool_index = get_default_tool()
+            .and_then(|default| available_tools.iter().position(|&t| t == default))
+            .unwrap_or(0);
+
         Self {
             title: Input::default(),
             path: Input::new(current_dir),
             group: Input::default(),
-            tool_index: 0,
+            tool_index,
             focused_field: 0,
             available_tools,
             existing_titles,

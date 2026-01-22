@@ -9,8 +9,8 @@ mod instance;
 mod storage;
 
 pub use config::{
-    get_claude_config_dir, get_update_settings, load_config, save_config, ClaudeConfig, Config,
-    SandboxConfig, ThemeConfig, UpdatesConfig, WorktreeConfig,
+    get_claude_config_dir, get_default_tool, get_update_settings, load_config, save_config,
+    ClaudeConfig, Config, SandboxConfig, SessionConfig, ThemeConfig, UpdatesConfig, WorktreeConfig,
 };
 pub use groups::{flatten_tree, Group, GroupTree, Item};
 pub use instance::{
