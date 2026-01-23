@@ -1,5 +1,6 @@
 //! New session dialog
 
+mod path_completion;
 mod render;
 
 #[cfg(test)]
@@ -8,6 +9,8 @@ mod tests;
 use crossterm::event::{KeyCode, KeyEvent};
 use tui_input::backend::crossterm::EventHandler;
 use tui_input::Input;
+
+use self::path_completion::{CompletionOutcome, PathCompletionState};
 
 use super::DialogResult;
 use crate::docker;
@@ -95,6 +98,11 @@ pub struct NewSessionDialog {
     pub(super) yolo_mode: bool,
     pub(super) error_message: Option<String>,
     pub(super) show_help: bool,
+    path_completion: Option<PathCompletionState>,
+    /// If true, the next Tab in the Path field should navigate to next field.
+    ///
+    /// This prevents getting "stuck" reopening the completion menu immediately after cancelling.
+    path_tab_passthrough_once: bool,
     /// Whether the dialog is in loading state (creating session in background)
     pub(super) loading: bool,
     /// Spinner animation frame counter
@@ -130,6 +138,8 @@ impl NewSessionDialog {
             yolo_mode: false,
             error_message: None,
             show_help: false,
+            path_completion: None,
+            path_tab_passthrough_once: false,
             loading: false,
             spinner_frame: 0,
         }
@@ -171,6 +181,8 @@ impl NewSessionDialog {
             yolo_mode: false,
             error_message: None,
             show_help: false,
+            path_completion: None,
+            path_tab_passthrough_once: false,
             loading: false,
             spinner_frame: 0,
         }
@@ -195,6 +207,12 @@ impl NewSessionDialog {
                 self.show_help = false;
             }
             return DialogResult::Continue;
+        }
+
+        // Path completion is only meaningful while focused on the Path field.
+        if self.focused_field != 1 {
+            self.path_completion = None;
+            self.path_tab_passthrough_once = false;
         }
 
         let has_tool_selection = self.available_tools.len() > 1;
@@ -238,16 +256,56 @@ impl NewSessionDialog {
             worktree_field + 1
         };
 
+        // If completion menu is open, it takes over Tab/Enter/Esc handling.
+        if self.path_completion.is_some() {
+            let mut state = self.path_completion.take().unwrap();
+
+            match key.code {
+                KeyCode::Tab => {
+                    state.select_next();
+                    self.path = self.path.clone().with_value(state.apply_selected());
+                    self.path_completion = Some(state);
+                    return DialogResult::Continue;
+                }
+                KeyCode::BackTab => {
+                    state.select_prev();
+                    self.path = self.path.clone().with_value(state.apply_selected());
+                    self.path_completion = Some(state);
+                    return DialogResult::Continue;
+                }
+                KeyCode::Enter => {
+                    self.path = self.path.clone().with_value(state.apply_selected());
+                    self.path_completion = None;
+                    self.path_tab_passthrough_once = false;
+                    return DialogResult::Continue;
+                }
+                KeyCode::Esc => {
+                    self.path = self.path.clone().with_value(state.original_value.clone());
+                    self.path_completion = None;
+                    self.path_tab_passthrough_once = true;
+                    return DialogResult::Continue;
+                }
+                _ => {
+                    // Any other key exits completion mode and continues normal handling.
+                    self.path_completion = None;
+                }
+            }
+        }
+
         match key.code {
             KeyCode::Char('?') => {
                 self.show_help = true;
                 DialogResult::Continue
             }
             KeyCode::Esc => {
+                self.path_completion = None;
+                self.path_tab_passthrough_once = false;
                 self.error_message = None;
                 DialogResult::Cancel
             }
             KeyCode::Enter => {
+                self.path_completion = None;
+                self.path_tab_passthrough_once = false;
                 self.error_message = None;
                 let title_value = self.title.value();
                 let final_title = if title_value.is_empty() {
@@ -275,7 +333,43 @@ impl NewSessionDialog {
                 })
             }
             KeyCode::Tab => {
+                if self.focused_field == 1 {
+                    if self.path_tab_passthrough_once {
+                        self.path_tab_passthrough_once = false;
+                        self.focused_field = (self.focused_field + 1) % max_field;
+                        return DialogResult::Continue;
+                    }
+
+                    // Only complete when cursor is at end to keep behavior predictable.
+                    let cursor_at_end = self.path.cursor() == self.path.value().chars().count();
+                    if cursor_at_end {
+                        if self.path.value() == "~" {
+                            self.path = self.path.clone().with_value("~/".to_string());
+                            return DialogResult::Continue;
+                        }
+
+                        match path_completion::complete_path(self.path.value()) {
+                            CompletionOutcome::Applied(new_value) => {
+                                if new_value != self.path.value() {
+                                    self.path = self.path.clone().with_value(new_value);
+                                    self.error_message = None;
+                                    return DialogResult::Continue;
+                                }
+                                // No change: fall through to next field.
+                            }
+                            CompletionOutcome::Menu(state) => {
+                                self.path_completion = Some(state);
+                                self.error_message = None;
+                                return DialogResult::Continue;
+                            }
+                            CompletionOutcome::Noop => {
+                                // Fall through to next field.
+                            }
+                        }
+                    }
+                }
                 self.focused_field = (self.focused_field + 1) % max_field;
+                self.path_completion = None;
                 DialogResult::Continue
             }
             KeyCode::BackTab => {
@@ -284,6 +378,7 @@ impl NewSessionDialog {
                 } else {
                     self.focused_field - 1
                 };
+                self.path_completion = None;
                 DialogResult::Continue
             }
             KeyCode::Left | KeyCode::Right if self.focused_field == tool_field => {
@@ -324,6 +419,10 @@ impl NewSessionDialog {
                     && self.focused_field != sandbox_field
                     && self.focused_field != yolo_mode_field
                 {
+                    if self.focused_field == 1 {
+                        // Editing the path clears any pending completion navigation suppression.
+                        self.path_tab_passthrough_once = false;
+                    }
                     self.current_input_mut()
                         .handle_event(&crossterm::event::Event::Key(key));
                     self.error_message = None;

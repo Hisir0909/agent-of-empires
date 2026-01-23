@@ -1,5 +1,7 @@
 use super::*;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::fs;
+use tempfile::TempDir;
 
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
@@ -71,6 +73,8 @@ fn test_enter_preserves_custom_title() {
 #[test]
 fn test_tab_cycles_fields_single_tool() {
     let mut dialog = single_tool_dialog();
+    let temp = TempDir::new().unwrap();
+    dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     assert_eq!(dialog.focused_field, 0);
 
     dialog.handle_key(key(KeyCode::Tab));
@@ -89,6 +93,8 @@ fn test_tab_cycles_fields_single_tool() {
 #[test]
 fn test_tab_cycles_fields_single_tool_with_worktree() {
     let mut dialog = single_tool_dialog();
+    let temp = TempDir::new().unwrap();
+    dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     dialog.worktree_branch = Input::new("feature".to_string());
     assert_eq!(dialog.focused_field, 0);
 
@@ -111,6 +117,8 @@ fn test_tab_cycles_fields_single_tool_with_worktree() {
 #[test]
 fn test_tab_cycles_fields_multi_tool() {
     let mut dialog = multi_tool_dialog();
+    let temp = TempDir::new().unwrap();
+    dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     assert_eq!(dialog.focused_field, 0);
 
     dialog.handle_key(key(KeyCode::Tab));
@@ -317,6 +325,8 @@ fn test_submit_respects_create_new_branch() {
 #[test]
 fn test_new_branch_field_hidden_without_worktree() {
     let mut dialog = single_tool_dialog();
+    let temp = TempDir::new().unwrap();
+    dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     assert_eq!(dialog.focused_field, 0);
 
     // Tab through all fields: title(0) -> path(1) -> group(2) -> worktree(3) -> wrap to 0
@@ -347,6 +357,8 @@ fn test_sandbox_image_initialized_with_effective_default() {
 #[test]
 fn test_tab_includes_sandbox_options_when_sandbox_enabled() {
     let mut dialog = multi_tool_dialog();
+    let temp = TempDir::new().unwrap();
+    dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     dialog.docker_available = true;
     dialog.sandbox_enabled = true;
 
@@ -367,6 +379,8 @@ fn test_tab_includes_sandbox_options_when_sandbox_enabled() {
 #[test]
 fn test_tab_skips_sandbox_image_when_sandbox_disabled() {
     let mut dialog = multi_tool_dialog();
+    let temp = TempDir::new().unwrap();
+    dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     dialog.docker_available = true;
     dialog.sandbox_enabled = false;
 
@@ -559,4 +573,97 @@ fn help_content_fits_in_dialog() {
             available_width
         );
     }
+}
+
+#[test]
+fn test_path_tab_completion_unique_dir_appends_slash() {
+    let temp = TempDir::new().unwrap();
+    fs::create_dir(temp.path().join("alpha")).unwrap();
+
+    let mut dialog = single_tool_dialog();
+    dialog.focused_field = 1;
+    dialog.path = Input::new(format!("{}/a", temp.path().display()));
+
+    dialog.handle_key(key(KeyCode::Tab));
+    assert_eq!(
+        dialog.path.value(),
+        format!("{}/alpha/", temp.path().display())
+    );
+}
+
+#[test]
+fn test_path_tab_completion_extends_lcp() {
+    let temp = TempDir::new().unwrap();
+    fs::create_dir(temp.path().join("project-1")).unwrap();
+    fs::create_dir(temp.path().join("project-2")).unwrap();
+
+    let mut dialog = single_tool_dialog();
+    dialog.focused_field = 1;
+    dialog.path = Input::new(format!("{}/pro", temp.path().display()));
+
+    dialog.handle_key(key(KeyCode::Tab));
+    assert_eq!(
+        dialog.path.value(),
+        format!("{}/project-", temp.path().display())
+    );
+    assert!(dialog.path_completion.is_none());
+}
+
+#[test]
+fn test_path_tab_completion_menu_enter_accepts() {
+    let temp = TempDir::new().unwrap();
+    fs::create_dir(temp.path().join("ab")).unwrap();
+    fs::create_dir(temp.path().join("ac")).unwrap();
+
+    let mut dialog = single_tool_dialog();
+    dialog.focused_field = 1;
+    dialog.path = Input::new(format!("{}/a", temp.path().display()));
+
+    let result = dialog.handle_key(key(KeyCode::Tab));
+    assert!(matches!(result, DialogResult::Continue));
+    assert!(dialog.path_completion.is_some());
+    assert_eq!(dialog.path.value(), format!("{}/a", temp.path().display()));
+
+    let result = dialog.handle_key(key(KeyCode::Enter));
+    assert!(matches!(result, DialogResult::Continue));
+    assert!(dialog.path_completion.is_none());
+    assert_eq!(
+        dialog.path.value(),
+        format!("{}/ab/", temp.path().display())
+    );
+}
+
+#[test]
+fn test_path_tab_completion_menu_esc_cancels_and_next_tab_navigates() {
+    let temp = TempDir::new().unwrap();
+    fs::create_dir(temp.path().join("ab")).unwrap();
+    fs::create_dir(temp.path().join("ac")).unwrap();
+
+    let mut dialog = single_tool_dialog();
+    dialog.focused_field = 1;
+    dialog.path = Input::new(format!("{}/a", temp.path().display()));
+
+    dialog.handle_key(key(KeyCode::Tab));
+    assert!(dialog.path_completion.is_some());
+
+    dialog.handle_key(key(KeyCode::Esc));
+    assert!(dialog.path_completion.is_none());
+    assert_eq!(dialog.path.value(), format!("{}/a", temp.path().display()));
+
+    dialog.handle_key(key(KeyCode::Tab));
+    assert_eq!(dialog.focused_field, 2);
+}
+
+#[test]
+fn test_path_tab_completion_skips_when_cursor_not_at_end() {
+    let temp = TempDir::new().unwrap();
+    fs::create_dir(temp.path().join("alpha")).unwrap();
+
+    let mut dialog = single_tool_dialog();
+    dialog.focused_field = 1;
+    dialog.path = Input::new(format!("{}/a", temp.path().display())).with_cursor(0);
+
+    dialog.handle_key(key(KeyCode::Tab));
+    assert_eq!(dialog.focused_field, 2);
+    assert_eq!(dialog.path.value(), format!("{}/a", temp.path().display()));
 }

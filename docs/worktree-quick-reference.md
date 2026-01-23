@@ -38,7 +38,7 @@ aoe remove <session> --keep-worktree
 | Key | Action |
 |-----|--------|
 | `n` | New session dialog |
-| `Tab` | Next field |
+| `Tab` | Path: complete / Otherwise: next field |
 | `Shift+Tab` | Previous field |
 | `←/→` | Toggle tool selection (when on tool field) |
 | `Enter` | Submit and create session |

@@ -272,10 +272,21 @@ impl NewSessionDialog {
             ]);
             frame.render_widget(Paragraph::new(error_line), chunks[hint_chunk]);
         } else {
-            let hint = if has_tool_selection {
+            let hint = if self.path_completion.is_some() {
                 Line::from(vec![
                     Span::styled("Tab", Style::default().fg(theme.hint)),
-                    Span::raw(" next  "),
+                    Span::raw(" cycle  "),
+                    Span::styled("Shift+Tab", Style::default().fg(theme.hint)),
+                    Span::raw(" reverse  "),
+                    Span::styled("Enter", Style::default().fg(theme.hint)),
+                    Span::raw(" accept  "),
+                    Span::styled("Esc", Style::default().fg(theme.hint)),
+                    Span::raw(" cancel"),
+                ])
+            } else if has_tool_selection {
+                Line::from(vec![
+                    Span::styled("Tab", Style::default().fg(theme.hint)),
+                    Span::raw(" complete/next  "),
                     Span::styled("←/→", Style::default().fg(theme.hint)),
                     Span::raw(" tool  "),
                     Span::styled("Enter", Style::default().fg(theme.hint)),
@@ -288,7 +299,7 @@ impl NewSessionDialog {
             } else {
                 Line::from(vec![
                     Span::styled("Tab", Style::default().fg(theme.hint)),
-                    Span::raw(" next  "),
+                    Span::raw(" complete/next  "),
                     Span::styled("Enter", Style::default().fg(theme.hint)),
                     Span::raw(" create  "),
                     Span::styled("?", Style::default().fg(theme.hint)),
@@ -300,9 +311,80 @@ impl NewSessionDialog {
             frame.render_widget(Paragraph::new(hint), chunks[hint_chunk]);
         }
 
+        if let Some(state) = &self.path_completion {
+            self.render_path_completion_overlay(frame, dialog_area, chunks[1], theme, state);
+        }
+
         if self.show_help {
             self.render_help_overlay(frame, area, theme);
         }
+    }
+
+    fn render_path_completion_overlay(
+        &self,
+        frame: &mut Frame,
+        dialog_area: Rect,
+        path_area: Rect,
+        theme: &Theme,
+        state: &super::path_completion::PathCompletionState,
+    ) {
+        if state.candidates.is_empty() {
+            return;
+        }
+
+        let max_visible: usize = 8;
+        let visible = state.candidates.len().min(max_visible);
+        let overlay_height = visible as u16 + 2;
+
+        let mut overlay_y = path_area.y + path_area.height;
+        let dialog_bottom = dialog_area.y + dialog_area.height;
+        if overlay_y + overlay_height > dialog_bottom {
+            overlay_y = path_area.y.saturating_sub(overlay_height);
+        }
+        if overlay_y < dialog_area.y {
+            overlay_y = dialog_area.y;
+        }
+
+        let overlay_area = Rect {
+            x: path_area.x,
+            y: overlay_y,
+            width: path_area.width,
+            height: overlay_height.min(dialog_area.height),
+        };
+
+        frame.render_widget(Clear, overlay_area);
+
+        let block = Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(theme.border))
+            .title(" Completions ")
+            .title_style(Style::default().fg(theme.dimmed));
+
+        let inner = block.inner(overlay_area);
+        frame.render_widget(block, overlay_area);
+
+        let selected = state.selected.min(state.candidates.len().saturating_sub(1));
+        let max_start = state.candidates.len().saturating_sub(visible);
+        let mut start = selected.saturating_sub(visible / 2);
+        if start > max_start {
+            start = max_start;
+        }
+
+        let items: Vec<ListItem> = state.candidates[start..start + visible]
+            .iter()
+            .enumerate()
+            .map(|(i, cand)| {
+                let idx = start + i;
+                let style = if idx == selected {
+                    Style::default().fg(theme.text).bg(theme.selection)
+                } else {
+                    Style::default().fg(theme.text)
+                };
+                ListItem::new(Line::from(Span::styled(cand.display.as_str(), style)))
+            })
+            .collect();
+
+        frame.render_widget(List::new(items), inner);
     }
 
     fn render_help_overlay(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
