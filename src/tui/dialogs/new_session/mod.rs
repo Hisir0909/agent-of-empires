@@ -99,10 +99,6 @@ pub struct NewSessionDialog {
     pub(super) error_message: Option<String>,
     pub(super) show_help: bool,
     path_completion: Option<PathCompletionState>,
-    /// If true, the next Tab in the Path field should navigate to next field.
-    ///
-    /// This prevents getting "stuck" reopening the completion menu immediately after cancelling.
-    path_tab_passthrough_once: bool,
     /// Whether the dialog is in loading state (creating session in background)
     pub(super) loading: bool,
     /// Spinner animation frame counter
@@ -139,7 +135,6 @@ impl NewSessionDialog {
             error_message: None,
             show_help: false,
             path_completion: None,
-            path_tab_passthrough_once: false,
             loading: false,
             spinner_frame: 0,
         }
@@ -182,7 +177,6 @@ impl NewSessionDialog {
             error_message: None,
             show_help: false,
             path_completion: None,
-            path_tab_passthrough_once: false,
             loading: false,
             spinner_frame: 0,
         }
@@ -212,7 +206,6 @@ impl NewSessionDialog {
         // Path completion is only meaningful while focused on the Path field.
         if self.focused_field != 1 {
             self.path_completion = None;
-            self.path_tab_passthrough_once = false;
         }
 
         let has_tool_selection = self.available_tools.len() > 1;
@@ -261,6 +254,18 @@ impl NewSessionDialog {
             let mut state = self.path_completion.take().unwrap();
 
             match key.code {
+                KeyCode::Up => {
+                    state.select_prev();
+                    self.path = self.path.clone().with_value(state.apply_selected());
+                    self.path_completion = Some(state);
+                    return DialogResult::Continue;
+                }
+                KeyCode::Down => {
+                    state.select_next();
+                    self.path = self.path.clone().with_value(state.apply_selected());
+                    self.path_completion = Some(state);
+                    return DialogResult::Continue;
+                }
                 KeyCode::Tab => {
                     state.select_next();
                     self.path = self.path.clone().with_value(state.apply_selected());
@@ -276,13 +281,11 @@ impl NewSessionDialog {
                 KeyCode::Enter => {
                     self.path = self.path.clone().with_value(state.apply_selected());
                     self.path_completion = None;
-                    self.path_tab_passthrough_once = false;
                     return DialogResult::Continue;
                 }
                 KeyCode::Esc => {
                     self.path = self.path.clone().with_value(state.original_value.clone());
                     self.path_completion = None;
-                    self.path_tab_passthrough_once = true;
                     return DialogResult::Continue;
                 }
                 _ => {
@@ -299,13 +302,11 @@ impl NewSessionDialog {
             }
             KeyCode::Esc => {
                 self.path_completion = None;
-                self.path_tab_passthrough_once = false;
                 self.error_message = None;
                 DialogResult::Cancel
             }
             KeyCode::Enter => {
                 self.path_completion = None;
-                self.path_tab_passthrough_once = false;
                 self.error_message = None;
                 let title_value = self.title.value();
                 let final_title = if title_value.is_empty() {
@@ -332,14 +333,22 @@ impl NewSessionDialog {
                     yolo_mode: self.sandbox_enabled && self.yolo_mode,
                 })
             }
+            KeyCode::Up => {
+                self.focused_field = if self.focused_field == 0 {
+                    max_field - 1
+                } else {
+                    self.focused_field - 1
+                };
+                self.path_completion = None;
+                DialogResult::Continue
+            }
+            KeyCode::Down => {
+                self.focused_field = (self.focused_field + 1) % max_field;
+                self.path_completion = None;
+                DialogResult::Continue
+            }
             KeyCode::Tab => {
                 if self.focused_field == 1 {
-                    if self.path_tab_passthrough_once {
-                        self.path_tab_passthrough_once = false;
-                        self.focused_field = (self.focused_field + 1) % max_field;
-                        return DialogResult::Continue;
-                    }
-
                     // Only complete when cursor is at end to keep behavior predictable.
                     let cursor_at_end = self.path.cursor() == self.path.value().chars().count();
                     if cursor_at_end {
@@ -353,9 +362,8 @@ impl NewSessionDialog {
                                 if new_value != self.path.value() {
                                     self.path = self.path.clone().with_value(new_value);
                                     self.error_message = None;
-                                    return DialogResult::Continue;
                                 }
-                                // No change: fall through to next field.
+                                return DialogResult::Continue;
                             }
                             CompletionOutcome::Menu(state) => {
                                 self.path_completion = Some(state);
@@ -363,21 +371,15 @@ impl NewSessionDialog {
                                 return DialogResult::Continue;
                             }
                             CompletionOutcome::Noop => {
-                                // Fall through to next field.
+                                return DialogResult::Continue;
                             }
                         }
                     }
                 }
-                self.focused_field = (self.focused_field + 1) % max_field;
-                self.path_completion = None;
                 DialogResult::Continue
             }
             KeyCode::BackTab => {
-                self.focused_field = if self.focused_field == 0 {
-                    max_field - 1
-                } else {
-                    self.focused_field - 1
-                };
+                // Tab is reserved for path completion; don't use Shift+Tab for field navigation.
                 self.path_completion = None;
                 DialogResult::Continue
             }
@@ -419,10 +421,6 @@ impl NewSessionDialog {
                     && self.focused_field != sandbox_field
                     && self.focused_field != yolo_mode_field
                 {
-                    if self.focused_field == 1 {
-                        // Editing the path clears any pending completion navigation suppression.
-                        self.path_tab_passthrough_once = false;
-                    }
                     self.current_input_mut()
                         .handle_event(&crossterm::event::Event::Key(key));
                     self.error_message = None;

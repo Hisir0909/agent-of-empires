@@ -274,10 +274,10 @@ impl NewSessionDialog {
         } else {
             let hint = if self.path_completion.is_some() {
                 Line::from(vec![
+                    Span::styled("↑/↓", Style::default().fg(theme.hint)),
+                    Span::raw(" select  "),
                     Span::styled("Tab", Style::default().fg(theme.hint)),
                     Span::raw(" cycle  "),
-                    Span::styled("Shift+Tab", Style::default().fg(theme.hint)),
-                    Span::raw(" reverse  "),
                     Span::styled("Enter", Style::default().fg(theme.hint)),
                     Span::raw(" accept  "),
                     Span::styled("Esc", Style::default().fg(theme.hint)),
@@ -285,8 +285,10 @@ impl NewSessionDialog {
                 ])
             } else if has_tool_selection {
                 Line::from(vec![
+                    Span::styled("↑/↓", Style::default().fg(theme.hint)),
+                    Span::raw(" field  "),
                     Span::styled("Tab", Style::default().fg(theme.hint)),
-                    Span::raw(" complete/next  "),
+                    Span::raw(" complete path  "),
                     Span::styled("←/→", Style::default().fg(theme.hint)),
                     Span::raw(" tool  "),
                     Span::styled("Enter", Style::default().fg(theme.hint)),
@@ -298,8 +300,10 @@ impl NewSessionDialog {
                 ])
             } else {
                 Line::from(vec![
+                    Span::styled("↑/↓", Style::default().fg(theme.hint)),
+                    Span::raw(" field  "),
                     Span::styled("Tab", Style::default().fg(theme.hint)),
-                    Span::raw(" complete/next  "),
+                    Span::raw(" complete path  "),
                     Span::styled("Enter", Style::default().fg(theme.hint)),
                     Span::raw(" create  "),
                     Span::styled("?", Style::default().fg(theme.hint)),

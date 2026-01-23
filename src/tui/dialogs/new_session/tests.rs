@@ -7,10 +7,6 @@ fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
 
-fn shift_key(code: KeyCode) -> KeyEvent {
-    KeyEvent::new(code, KeyModifiers::SHIFT)
-}
-
 fn single_tool_dialog() -> NewSessionDialog {
     NewSessionDialog::new_with_tools(vec!["claude"], "/tmp/project".to_string())
 }
@@ -71,87 +67,87 @@ fn test_enter_preserves_custom_title() {
 }
 
 #[test]
-fn test_tab_cycles_fields_single_tool() {
+fn test_down_cycles_fields_single_tool() {
     let mut dialog = single_tool_dialog();
     let temp = TempDir::new().unwrap();
     dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     assert_eq!(dialog.focused_field, 0);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 1);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 2);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 3); // worktree branch
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 0); // wrap to start (no new_branch without worktree)
 }
 
 #[test]
-fn test_tab_cycles_fields_single_tool_with_worktree() {
+fn test_down_cycles_fields_single_tool_with_worktree() {
     let mut dialog = single_tool_dialog();
     let temp = TempDir::new().unwrap();
     dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     dialog.worktree_branch = Input::new("feature".to_string());
     assert_eq!(dialog.focused_field, 0);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 1);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 2);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 3); // worktree branch
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 4); // new branch checkbox (now visible)
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 0); // wrap to start
 }
 
 #[test]
-fn test_tab_cycles_fields_multi_tool() {
+fn test_down_cycles_fields_multi_tool() {
     let mut dialog = multi_tool_dialog();
     let temp = TempDir::new().unwrap();
     dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     assert_eq!(dialog.focused_field, 0);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 1);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 2);
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 3); // tool selection
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 4); // worktree branch
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 0); // wrap to start (no new_branch without worktree)
 }
 
 #[test]
-fn test_backtab_cycles_fields_reverse() {
+fn test_up_cycles_fields_reverse() {
     let mut dialog = single_tool_dialog();
     assert_eq!(dialog.focused_field, 0);
 
-    dialog.handle_key(shift_key(KeyCode::BackTab));
+    dialog.handle_key(key(KeyCode::Up));
     assert_eq!(dialog.focused_field, 3); // worktree branch (last field without worktree set)
 
-    dialog.handle_key(shift_key(KeyCode::BackTab));
+    dialog.handle_key(key(KeyCode::Up));
     assert_eq!(dialog.focused_field, 2); // group
 
-    dialog.handle_key(shift_key(KeyCode::BackTab));
+    dialog.handle_key(key(KeyCode::Up));
     assert_eq!(dialog.focused_field, 1); // path
 
-    dialog.handle_key(shift_key(KeyCode::BackTab));
+    dialog.handle_key(key(KeyCode::Up));
     assert_eq!(dialog.focused_field, 0); // title
 }
 
@@ -329,11 +325,11 @@ fn test_new_branch_field_hidden_without_worktree() {
     dialog.path = Input::new(temp.path().join("nope").to_string_lossy().to_string());
     assert_eq!(dialog.focused_field, 0);
 
-    // Tab through all fields: title(0) -> path(1) -> group(2) -> worktree(3) -> wrap to 0
-    dialog.handle_key(key(KeyCode::Tab)); // 1
-    dialog.handle_key(key(KeyCode::Tab)); // 2
-    dialog.handle_key(key(KeyCode::Tab)); // 3 (worktree)
-    dialog.handle_key(key(KeyCode::Tab)); // Should wrap to 0
+    // Down through all fields: title(0) -> path(1) -> group(2) -> worktree(3) -> wrap to 0
+    dialog.handle_key(key(KeyCode::Down)); // 1
+    dialog.handle_key(key(KeyCode::Down)); // 2
+    dialog.handle_key(key(KeyCode::Down)); // 3 (worktree)
+    dialog.handle_key(key(KeyCode::Down)); // Should wrap to 0
     assert_eq!(dialog.focused_field, 0);
 }
 
@@ -362,17 +358,17 @@ fn test_tab_includes_sandbox_options_when_sandbox_enabled() {
     dialog.docker_available = true;
     dialog.sandbox_enabled = true;
 
-    // Tab through all fields including sandbox image and yolo mode
+    // Down through all fields including sandbox image and yolo mode
     // 0: title, 1: path, 2: group, 3: tool, 4: worktree, 5: sandbox, 6: image, 7: yolo
     for _ in 0..6 {
-        dialog.handle_key(key(KeyCode::Tab));
+        dialog.handle_key(key(KeyCode::Down));
     }
     assert_eq!(dialog.focused_field, 6); // sandbox image field
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 7); // yolo mode field
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 0); // wrap to start
 }
 
@@ -384,14 +380,14 @@ fn test_tab_skips_sandbox_image_when_sandbox_disabled() {
     dialog.docker_available = true;
     dialog.sandbox_enabled = false;
 
-    // Tab through all fields - should not include sandbox image
+    // Down through all fields - should not include sandbox image
     // 0: title, 1: path, 2: group, 3: tool, 4: worktree, 5: sandbox (no image)
     for _ in 0..5 {
-        dialog.handle_key(key(KeyCode::Tab));
+        dialog.handle_key(key(KeyCode::Down));
     }
     assert_eq!(dialog.focused_field, 5); // sandbox field (last)
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 0); // wrap to start
 }
 
@@ -650,7 +646,7 @@ fn test_path_tab_completion_menu_esc_cancels_and_next_tab_navigates() {
     assert!(dialog.path_completion.is_none());
     assert_eq!(dialog.path.value(), format!("{}/a", temp.path().display()));
 
-    dialog.handle_key(key(KeyCode::Tab));
+    dialog.handle_key(key(KeyCode::Down));
     assert_eq!(dialog.focused_field, 2);
 }
 
@@ -664,6 +660,6 @@ fn test_path_tab_completion_skips_when_cursor_not_at_end() {
     dialog.path = Input::new(format!("{}/a", temp.path().display())).with_cursor(0);
 
     dialog.handle_key(key(KeyCode::Tab));
-    assert_eq!(dialog.focused_field, 2);
+    assert_eq!(dialog.focused_field, 1);
     assert_eq!(dialog.path.value(), format!("{}/a", temp.path().display()));
 }
